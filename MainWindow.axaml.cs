@@ -42,14 +42,18 @@ public partial class MainWindow : Window
         };
 
         _notes.Insert(0, note);
-        SaveAll();
+        if (!SaveAll())
+        {
+            _notes.RemoveAt(0);
+            return;
+        }
 
         TitleBox.Text = string.Empty;
         BodyBox.Text = string.Empty;
         ShowNotes();
     }
 
-    private void SaveAll()
+    private bool SaveAll()
     {
         var blocks = new List<string>(_notes.Count);
         foreach (var note in _notes)
@@ -59,7 +63,17 @@ public partial class MainWindow : Window
         }
 
         var output = blocks.Count > 0 ? string.Join("\n\n", blocks) + "\n" : string.Empty;
-        File.WriteAllText(_path, output, Utf8NoBom);
+        try
+        {
+            File.WriteAllText(_path, output, Utf8NoBom);
+            StatusText.Text = "Zapisano";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Nie udało się zapisać: {ex.Message}";
+            return false;
+        }
     }
 
     private void Load()

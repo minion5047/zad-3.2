@@ -23,6 +23,7 @@
                     HorizontalAlignment="Left"
                     HorizontalContentAlignment="Center"
                     Click="OnSaveClick" />
+            <TextBlock Name="StatusText" />
             <TextBlock Text="Zapisane notatki"
                        FontWeight="SemiBold"
                        Margin="0,8,0,0" />
