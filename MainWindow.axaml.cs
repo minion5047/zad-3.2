@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using Avalonia.Controls;
@@ -9,6 +10,10 @@ namespace notatnik;
 
 public partial class MainWindow : Window
 {
+    private const string TimestampFormat = "yyyy-MM-dd HH:mm";
+    private const string HeaderSeparator = " — ";
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
     private readonly string _path;
     private readonly List<Note> _notes = new();
 
@@ -21,10 +26,18 @@ public partial class MainWindow : Window
 
     private void OnSaveClick(object? sender, RoutedEventArgs e)
     {
+        var rawTitle = TitleBox.Text?.Trim() ?? string.Empty;
+        var rawBody = (BodyBox.Text ?? string.Empty).Replace("\r\n", "\n").TrimEnd();
+
+        if (string.IsNullOrEmpty(rawTitle) && string.IsNullOrEmpty(rawBody))
+        {
+            return;
+        }
+
         var note = new Note
         {
-            Title = TitleBox.Text?.Trim() ?? string.Empty,
-            Body = BodyBox.Text?.TrimEnd() ?? string.Empty,
+            Title = string.IsNullOrEmpty(rawTitle) ? "Bez tytułu" : rawTitle,
+            Body = rawBody,
             SavedAt = DateTime.Now
         };
 
@@ -38,55 +51,95 @@ public partial class MainWindow : Window
 
     private void SaveAll()
     {
-        var blocks = new List<string>();
+        var blocks = new List<string>(_notes.Count);
         foreach (var note in _notes)
         {
-            blocks.Add($"## {note.SavedAt:yyyy-MM-dd HH:mm} — {note.Title}\n{note.Body}");
+            var header = $"## {note.SavedAt.ToString(TimestampFormat, CultureInfo.InvariantCulture)}{HeaderSeparator}{note.Title}";
+            blocks.Add(string.IsNullOrEmpty(note.Body) ? header : $"{header}\n{note.Body}");
         }
 
-        File.WriteAllText(_path, string.Join("\n\n", blocks) + "\n", new UTF8Encoding(false));
+        var output = blocks.Count > 0 ? string.Join("\n\n", blocks) + "\n" : string.Empty;
+        File.WriteAllText(_path, output, Utf8NoBom);
     }
 
     private void Load()
     {
+        _notes.Clear();
         if (!File.Exists(_path))
         {
             ShowNotes();
             return;
         }
 
-        var content = File.ReadAllText(_path, Encoding.UTF8);
-        var blocks = content.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
-        foreach (var block in blocks)
+        var lines = File.ReadAllLines(_path, Encoding.UTF8);
+        Note? current = null;
+        var bodyLines = new List<string>();
+
+        void FlushCurrent()
         {
-            var lines = block.Split('\n');
-            if (lines.Length == 0) continue;
-
-            var header = lines[0].TrimStart('#', ' ');
-            var dashIndex = header.IndexOf(" — ", StringComparison.Ordinal);
-            var title = dashIndex >= 0 ? header[(dashIndex + 3)..] : header;
-            var body = lines.Length > 1 ? string.Join("\n", lines[1..]) : string.Empty;
-
-            _notes.Add(new Note
+            if (current is null)
             {
-                Title = title,
-                Body = body,
-                SavedAt = DateTime.Now
-            });
+                return;
+            }
+
+            current.Body = string.Join("\n", bodyLines).TrimEnd('\n');
+            _notes.Add(current);
+            bodyLines.Clear();
         }
 
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                FlushCurrent();
+                current = ParseHeader(line[3..]);
+            }
+            else if (current is not null)
+            {
+                bodyLines.Add(line);
+            }
+        }
+
+        FlushCurrent();
         ShowNotes();
+    }
+
+    private static Note ParseHeader(string header)
+    {
+        var separatorIndex = header.IndexOf(HeaderSeparator, StringComparison.Ordinal);
+        if (separatorIndex < 0)
+        {
+            return new Note { Title = header.Trim(), SavedAt = DateTime.Now };
+        }
+
+        var datePart = header[..separatorIndex].Trim();
+        var titlePart = header[(separatorIndex + HeaderSeparator.Length)..].Trim();
+        var parsedDate = DateTime.TryParseExact(
+            datePart,
+            TimestampFormat,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var dt)
+            ? dt
+            : DateTime.Now;
+
+        return new Note
+        {
+            Title = titlePart,
+            SavedAt = parsedDate
+        };
     }
 
     private void ShowNotes()
     {
-        var lines = new List<string>();
+        var items = new List<string>(_notes.Count);
         foreach (var note in _notes)
         {
-            lines.Add(string.IsNullOrEmpty(note.Body) ? note.Title : note.Title + "\n" + note.Body);
+            var header = $"{note.SavedAt.ToString(TimestampFormat, CultureInfo.InvariantCulture)} — {note.Title}";
+            items.Add(string.IsNullOrEmpty(note.Body) ? header : $"{header}\n{note.Body}");
         }
 
-        NotesList.ItemsSource = lines;
+        NotesList.ItemsSource = items;
     }
 
     private static string ProjectDirectory()
