@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         var blocks = new List<string>();
         foreach (var note in _notes)
         {
-            blocks.Add($"## {note.SavedAt:yyyy-MM-dd HH:mm:ss} - {note.Title}\n{note.Body}");
+            blocks.Add($"## {note.SavedAt:yyyy-MM-dd HH:mm} — {note.Title}\n{note.Body}");
         }
 
         File.WriteAllText(_path, string.Join("\n\n", blocks) + "\n", new UTF8Encoding(false));
@@ -63,7 +63,7 @@ public partial class MainWindow : Window
             if (lines.Length == 0) continue;
 
             var header = lines[0].TrimStart('#', ' ');
-            var dashIndex = header.IndexOf(" - ", StringComparison.Ordinal);
+            var dashIndex = header.IndexOf(" — ", StringComparison.Ordinal);
             var title = dashIndex >= 0 ? header[(dashIndex + 3)..] : header;
             var body = lines.Length > 1 ? string.Join("\n", lines[1..]) : string.Empty;
 
